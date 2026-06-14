@@ -20,7 +20,7 @@ namespace array_element_wise_operators
     {
         std::array<std::common_type_t<T, U>, N> result;
         for(size_t i{}; i < N; ++i)
-            result[i] = a[i] + b[i];
+            result[i] = a[i] - b[i];
         return result;
     }
 }

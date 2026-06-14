@@ -2,8 +2,6 @@
 #define MOOX_ACID_HPP
 
 #include "simulationengine/algorithms/fastprng.hpp"
-#include "simulationengine/core/materialdefs.hpp"
-#include <cstdint>
 #include <simulationengine/materials/common.hpp>
 
 class Acid : public MaterialController
@@ -45,7 +43,10 @@ public:
     {
         using namespace array_element_wise_operators;
 
-        if(map.temps(x, y) > 375.f)
+        if (map.temps(x, y) > 375.f
+            || map.in_bounds(x, y+1)
+            && map.material_ctls(x, y+1) == m_space
+            && (fastprng::get_u64() % 10000) == 0)
         {
             m_fox_tail->init_point(map, x, y);
             return;
@@ -61,14 +62,19 @@ public:
             && !nb_tags.test(MtlTag::Unbreakable) 
             && !MtlTag::IsSparseness(nb_tags))
         {
-            map.temps(nb_x, nb_y) += 50.f;
+            map.temps(nb_x, nb_y) += 100.f;
             m_fox_tail->init_point(map, nb_x, nb_y);
 
             auto &ttl = std::any_cast<uint32_t &>(map.auxs(x, y));
             if(ttl == 0)
+            {
+                float my_temp = map.temps(x, y);
                 m_space->init_point(map, x, y);
-            else
-                --ttl; 
+                map.temps(x, y) = my_temp;
+                return;
+            }
+            
+            --ttl;
         }
     }
 
@@ -101,10 +107,10 @@ namespace hidden_materials
                 | _map_clamp(int32_t(fastprng::get_u8()), 0, 255, 0x00, 0x33) << 8
                 | 0xCC
             );
-            map.heat_capacities(x, y) = 0.3f;
-            map.thermal_conductivities(x, y) = 0.5f;
+            map.heat_capacities(x, y) = 0.7f;
+            map.thermal_conductivities(x, y) = 0.2f;
             map.tags(x, y).reset().set(MtlTag::Gas);
-            map.auxs(x, y).reset();
+            map.auxs(x, y).emplace<uint32_t>(40 + fastprng::get_u32() % 60);
             map.physical_behaviors(x, y) = MaterialPhysicalBehavior::HeavyGas;
             map.material_ctls(x, y) = this;
         }
@@ -122,6 +128,20 @@ namespace hidden_materials
                     throw std::logic_error("hidden_materials::FoxTailNO2::pre_static_update: "
                                            "cannot find Space material controller");
             }
+        }
+
+        inline void dynamic_update_point(GameMap &map, size_t x, size_t y) override
+        {
+            auto &ttl = std::any_cast<uint32_t &>(map.auxs(x, y));
+            if(ttl == 0)
+            {
+                float my_temp = map.temps(x, y);
+                m_space->init_point(map, x, y);
+                map.temps(x, y) = my_temp;
+                return;
+            }
+
+            --ttl;
         }
 
         inline void on_register(MaterialRegistry &registry) override
