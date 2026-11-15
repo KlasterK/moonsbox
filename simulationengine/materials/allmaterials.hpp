@@ -1,70 +1,63 @@
-#ifndef MOOX_ALLMATERIALS_HPP
-#define MOOX_ALLMATERIALS_HPP
+#pragma once
+#include <simulationengine/core/materialcontroller.hpp>
+#include <simulationengine/core/materialregistry.hpp>
 
-#include <simulationengine/materials/absorbent.hpp>
-#include <simulationengine/materials/acid.hpp>
-#include <simulationengine/materials/fire.hpp>
-#include <simulationengine/materials/lava.hpp>
-#include <simulationengine/materials/plus100k.hpp>
-#include <simulationengine/materials/pureglass.hpp>
-#include <simulationengine/materials/space.hpp>
-#include <simulationengine/materials/tap.hpp>
-#include <simulationengine/materials/water.hpp>
-#include <simulationengine/materials/aerogel.hpp>
-#include <simulationengine/materials/blackhole.hpp>
-#include <simulationengine/materials/dryice.hpp>
-#include <simulationengine/materials/ice.hpp>
-#include <simulationengine/materials/minus100k.hpp>
-#include <simulationengine/materials/propane.hpp>
-#include <simulationengine/materials/sand.hpp>
-#include <simulationengine/materials/steam.hpp>
-#include <simulationengine/materials/unbreakablewall.hpp>
-#include <simulationengine/materials/dynamite.hpp>
-#include <simulationengine/materials/langtonant.hpp>
-#include <simulationengine/materials/nuclearsystem.hpp>
-
-template<template<typename ...> class Container>
-struct AllMaterials
+namespace stockmaterials
 {
-    using Type = Container<
-        Space, Sand, Plus100K, Minus100K, Water, Ice, Steam,
-        Tap, UnbreakableWall, BlackHole, Propane, Fire, PureGlass,
-        Lava, Absorbent, Aerogel, DryIce, Dynamite, LangtonAnt,
-        Acid, Uranium,
-        hidden_materials::FoxTailNO2, hidden_materials::NuclearNeutron
-    >;
-};
-
-template<template<typename...> class Container>
-using AllMaterialsT = AllMaterials<Container>::Type;
-
-template<typename T>
-constexpr void register_all_materials(T &container, MaterialRegistry &registry)
-{
-    registry.register_controller(std::get<Space>(container),            "Space");
-    registry.register_controller(std::get<Sand>(container),             "Sand");
-    registry.register_controller(std::get<Plus100K>(container),         "+100 K");
-    registry.register_controller(std::get<Minus100K>(container),        "-100 K");
-    registry.register_controller(std::get<Water>(container),            "Water");
-    registry.register_controller(std::get<Ice>(container),              "Ice");
-    registry.register_controller(std::get<Steam>(container),            "Steam");
-    registry.register_controller(std::get<Tap>(container),              "Tap");
-    registry.register_controller(std::get<UnbreakableWall>(container),  "Unbreakable Wall");
-    registry.register_controller(std::get<BlackHole>(container),        "Black Hole");
-    registry.register_controller(std::get<Propane>(container),          "Propane");
-    registry.register_controller(std::get<Fire>(container),             "Fire");
-    registry.register_controller(std::get<PureGlass>(container),        "Glass");
-    registry.register_controller(std::get<Lava>(container),             "Lava");
-    registry.register_controller(std::get<Absorbent>(container),        "Absorbent");
-    registry.register_controller(std::get<Aerogel>(container),          "Aerogel");
-    registry.register_controller(std::get<DryIce>(container),           "Dry Ice");
-    registry.register_controller(std::get<Dynamite>(container),         "Dynamite");
-    registry.register_controller(std::get<LangtonAnt>(container),       "Langton's Ant");
-    registry.register_controller(std::get<Acid>(container),             "Acid");
-    registry.register_controller(std::get<Uranium>(container),          "Uranium");
-
-    registry.register_controller(std::get<hidden_materials::FoxTailNO2>(container),     "--fox-tail-NO2");
-    registry.register_controller(std::get<hidden_materials::NuclearNeutron>(container), "--nuclear-neutron");
+    MaterialController &space();
+    MaterialController &sand();
+    MaterialController &plus_100k();
+    MaterialController &minus_100k();
+    MaterialController &water();
+    MaterialController &ice();
+    MaterialController &steam();
+    MaterialController &tap();
+    MaterialController &unbreakable_wall();
+    MaterialController &black_hole();
+    MaterialController &propane();
+    MaterialController &fire();
+    MaterialController &pure_glass();
+    MaterialController &lava();
+    MaterialController &absorbent();
+    MaterialController &aerogel();
+    MaterialController &dry_ice();
+    MaterialController &dynamite();
+    MaterialController &langton_ant();
+    MaterialController &acid();
+    MaterialController &uranium();
 }
 
-#endif // MOOX_ALLMATERIALS_HPP
+namespace utilitymaterials
+{
+    MaterialController &fox_tail_no2();
+    MaterialController &nuclear_neutron();
+}
+
+inline void register_all_materials(MaterialRegistry &registry)
+{
+    registry.register_controllers(std::to_array<MaterialRegistry::MaterialKeyValue>({
+        {"Space",               &stockmaterials::space()},
+        {"Sand",                &stockmaterials::sand()},
+        {"+100 K",              &stockmaterials::plus_100k()},
+        {"-100 K",              &stockmaterials::minus_100k()},
+        {"Water",               &stockmaterials::water()},
+        {"Ice",                 &stockmaterials::ice()},
+        {"Steam",               &stockmaterials::steam()},
+        {"Tap",                 &stockmaterials::tap()},
+        {"Unbreakable Wall",    &stockmaterials::unbreakable_wall()},
+        {"Black Hole",          &stockmaterials::black_hole()},
+        {"Propane",             &stockmaterials::propane()},
+        {"Fire",                &stockmaterials::fire()},
+        {"Glass",               &stockmaterials::pure_glass()},
+        {"Lava",                &stockmaterials::lava()},
+        {"Absorbent",           &stockmaterials::absorbent()},
+        {"Aerogel",             &stockmaterials::aerogel()},
+        {"Dry Ice",             &stockmaterials::dry_ice()},
+        {"Dynamite",            &stockmaterials::dynamite()},
+        {"Langton's Ant",       &stockmaterials::langton_ant()},
+        {"Acid",                &stockmaterials::acid()},
+        {"Uranium",             &stockmaterials::uranium()},
+        {"--fox-tail-NO2",      &utilitymaterials::fox_tail_no2()},
+        {"--nuclear-neutron",   &utilitymaterials::nuclear_neutron()},
+    }));
+}

@@ -3,12 +3,12 @@
 #include <simulationengine/core/materialdefs.hpp>
 #include <simulationengine/core/gamemap.hpp>
 #include <simulationengine/algorithms/drawing.hpp>
+#include <simulationengine/algorithms/materialutils.hpp>
 #include <simulationengine/core/materialregistry.hpp>
 #include <cstddef>
 #include <algorithm>
 #include <cstdlib>
 #include <array>
-#include <ranges>
 
 
 SimulationManager::SimulationManager(GameMap &map, MaterialRegistry &registry)
@@ -30,13 +30,13 @@ float _calculate_delta_temp(const GameMap &map, size_t x, size_t y, size_t nx, s
 }
 
 
-bool _try_swap(GameMap &map, size_t src_x, size_t src_y, size_t dst_x, size_t dst_y, 
-               bool (*test)(const MaterialTags &))
+bool _try_swap(GameMap &map, size_t src_x, size_t src_y, size_t dst_x, size_t dst_y,
+               MaterialTags mask)
 {
     if(!map.in_bounds(dst_x, dst_y))
         return false;
 
-    if(test(map.tags(dst_x, dst_y)))
+    if(mask & map.tags(dst_x, dst_y))
     {
         drawing::swap(map, src_x, src_y, dst_x, dst_y);
         return true;
@@ -45,7 +45,7 @@ bool _try_swap(GameMap &map, size_t src_x, size_t src_y, size_t dst_x, size_t ds
 }
 
 
-void _diffuse(GameMap &map, size_t x, size_t y, bool (*test)(const MaterialTags &))
+void _diffuse(GameMap &map, size_t x, size_t y, MaterialTags mask)
 {
     auto positions = std::to_array<std::array<size_t, 2>>({
         {x-1, y}, {x+1, y}, {x, y-1}, {x, y+1}
@@ -54,82 +54,70 @@ void _diffuse(GameMap &map, size_t x, size_t y, bool (*test)(const MaterialTags 
     auto nb_pos = positions[fastprng::get_u64() % positions.size()];
     if(!map.in_bounds(nb_pos[0], nb_pos[1]))
         return;
-    
-    if(test(map.tags(nb_pos[0], nb_pos[1])))
+
+    if(mask & map.tags(nb_pos[0], nb_pos[1]))
         drawing::swap(map, x, y, nb_pos[0], nb_pos[1]);
 }
 
 
 void _fall_sand(GameMap &map, size_t x, size_t y)
 {
-    if(_try_swap(map, x, y, x, y-1, MtlTag::IsFlowable))
+    if(_try_swap(map, x, y, x, y-1, MtlTag::Flowable))
         return;
 
     int dx = fastprng::get_bool() ? 1 : -1;
-    _try_swap(map, x, y, x+dx, y-1, MtlTag::IsFlowable);
+    _try_swap(map, x, y, x+dx, y-1, MtlTag::Flowable);
 }
 
 
 void _fall_liquid(GameMap &map, size_t x, size_t y)
 {
-    if(_try_swap(map, x, y, x, y-1, MtlTag::IsSparseness))
+    if(_try_swap(map, x, y, x, y-1, MtlTag::Sparseness))
         return;
 
     int dx = fastprng::get_bool() ? 1 : -1;
-    if(_try_swap(map, x, y, x+dx, y, MtlTag::IsSparseness))
+    if(_try_swap(map, x, y, x+dx, y, MtlTag::Sparseness))
         return;
     
     dx = fastprng::get_bool() ? 1 : -1;
-    if(_try_swap(map, x, y, x+dx, y-1, MtlTag::IsSparseness))
+    if(_try_swap(map, x, y, x+dx, y-1, MtlTag::Sparseness))
         return;
 
     if(fastprng::probability(1, 100))
-        _diffuse(map, x, y, [](const MaterialTags &v){ return v.test(MtlTag::Liquid); });
+        _diffuse(map, x, y, MtlTag::Liquid);
 }
-
-bool _test_space(const MaterialTags &v) { return v.test(MtlTag::Space); }
-bool _test_gas(const MaterialTags &v) { return v.test(MtlTag::Gas); }
 
 void _fall_light_gas(GameMap &map, size_t x, size_t y)
 {
-    if(_try_swap(map, x, y, x, y+1, _test_space))
+    if(_try_swap(map, x, y, x, y+1, MtlTag::Space))
         return;
 
     int dx = fastprng::get_bool() ? 1 : -1;
-    if(_try_swap(map, x, y, x+dx, y, _test_space))
+    if(_try_swap(map, x, y, x+dx, y, MtlTag::Space))
         return;
 
     dx = fastprng::get_bool() ? 1 : -1;
-    if(_try_swap(map, x, y, x+dx, y+1, _test_space))
+    if(_try_swap(map, x, y, x+dx, y+1, MtlTag::Space))
         return;
 
     if(fastprng::probability(1, 100))
-        _diffuse(map, x, y, _test_gas);
+        _diffuse(map, x, y, MtlTag::Gas);
 }
 
 
 void _fall_heavy_gas(GameMap &map, size_t x, size_t y)
 {
-    static auto deltas = std::to_array({
-        std::array{0,  1},
-        std::array{0,  -1},
-        std::array{-1, 1},
-        std::array{-1, 0},
-        std::array{-1, -1},
-        std::array{1,  1},
-        std::array{1,  0},
-        std::array{1,  -1},
-    });
+    static auto deltas = MooreDeltas;
     fastprng::shuffle(deltas);
 
     for(size_t i{}; i < deltas.size(); ++i)
     {
-        if(_try_swap(map, x, y, x + deltas[i][0], y + deltas[i][1], _test_space))
+        if(_try_swap(map, x, y, x + deltas[i][0], y + deltas[i][1], MtlTag::Space))
             return;
     }
 
     if(fastprng::probability(1, 100))
-        _diffuse(map, x, y, _test_gas);
+        _diffuse(map, x, y, MtlTag::Gas);
 }
 
 
@@ -140,21 +128,21 @@ void SimulationManager::tick()
 
     if(m_is_paused)
     {
-        for(auto *ctl : std::views::values(m_registry))
+        for(auto *ctl : std::views::values(m_registry.get_materials_user_order()))
             ctl->pre_static_update(m_map);
         for(size_t y{}; y < h; ++y)
             for(size_t x{}; x < w; ++x)
-                m_map.material_ctls(x, y)->static_update_point(m_map, x, y);
+                m_map.material_ctls(x, y, m_registry).static_update_point(m_map, x, y);
         return;
     }
-    
+
     float temp_delta{};
     for(size_t y{}; y < h; ++y)
     {
         for(size_t x{}; x < w; ++x)
         {
             temp_delta = 0.f;
-            
+
             if(x > 0)
                 temp_delta += _calculate_delta_temp(m_map, x, y, x-1, y);
             if(x < w-1)
@@ -163,7 +151,7 @@ void SimulationManager::tick()
                 temp_delta += _calculate_delta_temp(m_map, x, y, x, y-1);
             if(y < h-1)
                 temp_delta += _calculate_delta_temp(m_map, x, y, x, y+1);
-            
+
             m_map.temps(x, y) += temp_delta / 4.f;
 
             if(m_map.temps(x, y) < 0.f)
@@ -171,26 +159,19 @@ void SimulationManager::tick()
         }
     }
 
-    for(auto *ctl : std::views::values(m_registry))
+    for(auto *ctl : std::views::values(m_registry.get_materials_user_order()))
         ctl->pre_static_update(m_map);
     for(size_t y{}; y < h; ++y)
         for(size_t x{}; x < w; ++x)
-            m_map.material_ctls(x, y)->static_update_point(m_map, x, y);
+            m_map.material_ctls(x, y, m_registry).static_update_point(m_map, x, y);
 
-    for(auto *ctl : std::views::values(m_registry))
+    for(auto *ctl : std::views::values(m_registry.get_materials_user_order()))
         ctl->pre_dynamic_update(m_map);
     for(size_t y{}; y < h; ++y)
         for(size_t x{}; x < w; ++x)
-            m_map.material_ctls(x, y)->dynamic_update_point(m_map, x, y);
+            m_map.material_ctls(x, y, m_registry).dynamic_update_point(m_map, x, y);
 
     static_assert(MaterialPhysicalBehaviorRevision == 20260124ULL);
-    std::array phys_procedures{
-        +[](GameMap &, size_t, size_t) {}, // Null
-        _fall_sand,
-        _fall_liquid,
-        +[](GameMap &, size_t, size_t) {}, // LightGas
-        _fall_heavy_gas,
-    };
 
     if(m_tick_num % 2 == 0)
     {
@@ -198,8 +179,13 @@ void SimulationManager::tick()
         {
             for(size_t x{}; x < w; ++x)
             {
-                auto idx = static_cast<size_t>(m_map.physical_behaviors(x, y));
-                phys_procedures[idx](m_map, x, y);
+                auto pb = m_map.physical_behaviors(x, y);
+                if(pb == MaterialPhysicalBehavior::Sand)
+                    _fall_sand(m_map, x, y);
+                else if(pb == MaterialPhysicalBehavior::Liquid)
+                    _fall_liquid(m_map, x, y);
+                else if(pb == MaterialPhysicalBehavior::HeavyGas)
+                    _fall_heavy_gas(m_map, x, y);
             }
         }
 
@@ -218,8 +204,13 @@ void SimulationManager::tick()
         {
             for(size_t x{w - 1}; x < w; --x) // same as with --y=0
             {
-                auto idx = static_cast<size_t>(m_map.physical_behaviors(x, y));
-                phys_procedures[idx](m_map, x, y);
+                auto pb = m_map.physical_behaviors(x, y);
+                if(pb == MaterialPhysicalBehavior::Sand)
+                    _fall_sand(m_map, x, y);
+                else if(pb == MaterialPhysicalBehavior::Liquid)
+                    _fall_liquid(m_map, x, y);
+                else if(pb == MaterialPhysicalBehavior::HeavyGas)
+                    _fall_heavy_gas(m_map, x, y);
             }
         }
 

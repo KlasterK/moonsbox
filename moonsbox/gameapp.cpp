@@ -25,30 +25,19 @@ namespace
 }
 
 GameApp::GameApp()
-    : m_materials_tuple{}
-    , m_registry([this]
+    : m_registry([]
     {
         MaterialRegistry registry;
-        register_all_materials(m_materials_tuple, registry);
-        for(auto &pair : registry)
-            pair.second->set_play_sound_callback(
-                [](std::string_view name, std::optional<std::string_view> category,
-                   bool do_override)
-                {
-                    sfx::play_sound(name, category, do_override);
-                }
-            );
+        registry.set_play_sound_callback(&sfx::play_sound);
+        register_all_materials(registry);
+        registry.notify_registration_finished();
         return registry;
     }())
-    , m_map([this]
-    {
-        GameMap map(MapSize[0], MapSize[1]);
-        auto factory = drawing::make_controller_init_point_factory(
-            map, std::get<Space>(m_materials_tuple)
-        );
-        drawing::fill(map, std::move(factory));
-        return map;
-    }())
+    , m_map(
+        MapSize[0],
+        MapSize[1],
+        drawing::make_controller_init_point_factory(m_map, m_registry.controller_by_name("Space"))
+    )
     , m_window(nullptr, SDL_DestroyWindow)
     , m_sdl_renderer([this] -> decltype(m_sdl_renderer)
     {
@@ -83,7 +72,7 @@ GameApp::GameApp()
         [this](std::filesystem::path path) { load_save(path); },
         [this](std::filesystem::path path) { store_save(path); },
     }
-    , m_drawing_material(std::get<Sand>(m_materials_tuple))
+    , m_drawing_material(m_registry.controller_by_name("Sand"))
     , m_event_handlers_tuple{
         MaterialPaletteEventHandler{m_palette, m_registry, m_drawing_material},
         m_ui,

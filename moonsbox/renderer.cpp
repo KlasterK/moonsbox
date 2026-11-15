@@ -71,13 +71,13 @@ void Renderer::render(std::array<int, 4> visible_area)
         if (!m_buffer_surf_opt
             || m_buffer_surf_opt->w != int(m_map.width())
             || m_buffer_surf_opt->h != int(m_map.height())
-            || m_buffer_surf_opt->pixels != m_map.colors.span().data())
+            || m_buffer_surf_opt->pixels != m_map.colors_span().data())
         {
             m_buffer_surf_opt.reset(SDL_CreateSurfaceFrom(
                 int(m_map.width()),
                 int(m_map.height()),
                 SDL_PIXELFORMAT_RGBA8888,
-                m_map.colors.span().data(),
+                m_map.colors_span().data(),
                 int(m_map.width() * sizeof(m_map.colors(0, 0)))
             ));
             if(!m_buffer_surf_opt)

@@ -20,15 +20,11 @@ class GameApp
 {
 public:
     GameApp();
-
     void run();
     void stop();
-    inline bool is_running() const { return m_is_running; }
 
 private:
     bool m_is_running{true};
-
-    AllMaterialsT<std::tuple> m_materials_tuple;
 
     MaterialRegistry m_registry;
     GameMap m_map;

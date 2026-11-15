@@ -1,23 +1,38 @@
-#ifndef MOOX_MATERIALDEFS_HPP
-#define MOOX_MATERIALDEFS_HPP
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 
-#include <bitset>
-
+using MaterialTags = uint8_t;
 namespace MtlTag
 {
-    constexpr size_t Solid          = 0;
-    constexpr size_t Bulk           = 1;
-    constexpr size_t Liquid         = 2;
-    constexpr size_t Gas            = 3;
-    constexpr size_t Space          = 4;
-    constexpr size_t Float          = 5;
-    constexpr size_t Unbreakable    = 6;
-    constexpr size_t NonCopyable    = 7;
+    constexpr size_t SolidIdx       = 0;
+    constexpr size_t BulkIdx        = 1;
+    constexpr size_t LiquidIdx      = 2;
+    constexpr size_t GasIdx         = 3;
+    constexpr size_t SpaceIdx       = 4;
+    constexpr size_t FloatIdx       = 5;
+    constexpr size_t UnbreakableIdx = 6;
+    constexpr size_t NonCopyableIdx = 7;
     constexpr size_t N              = 8;
-}
-using MaterialTags = std::bitset<MtlTag::N>;
+    static_assert(N <= std::numeric_limits<MaterialTags>::digits);
 
-enum class MaterialPhysicalBehavior
+    constexpr uint8_t Solid         = 1 << SolidIdx;
+    constexpr uint8_t Bulk          = 1 << BulkIdx;
+    constexpr uint8_t Liquid        = 1 << LiquidIdx;
+    constexpr uint8_t Gas           = 1 << GasIdx;
+    constexpr uint8_t Space         = 1 << SpaceIdx;
+    constexpr uint8_t Float         = 1 << FloatIdx;
+    constexpr uint8_t Unbreakable   = 1 << UnbreakableIdx;
+    constexpr uint8_t NonCopyable   = 1 << NonCopyableIdx;
+
+    constexpr uint8_t Sparseness    = Gas | Space;
+    constexpr uint8_t Flowable      = Sparseness | Liquid;
+    constexpr uint8_t Movable       = Bulk | Liquid | Gas | Float;
+    constexpr uint8_t EveryTag      = 0xFF;
+}
+
+enum class MaterialPhysicalBehavior : uint8_t
 {
     Null, Sand, Liquid, LightGas, HeavyGas
 };
@@ -27,23 +42,11 @@ struct SemanticVersion
 {
     /// Standard SemVer components.
     int major{}, minor{}, patch{};
-    /// Visual-only revision marker. 
+    /// Visual-only revision marker.
     /// Should not be used in compatibility checks.
     /// NUL means no revision marker.
-    char revision{'\0'};
+    char revision{};
 };
 
-namespace MtlTag
-{
-    constexpr bool IsSparseness(const MaterialTags &tags) 
-        { return tags.test(MtlTag::Gas) || tags.test(MtlTag::Space); }
-
-    constexpr bool IsFlowable(const MaterialTags &tags) 
-        { return IsSparseness(tags) || tags.test(MtlTag::Liquid); }
-
-    constexpr bool IsMovable(const MaterialTags &tags) 
-        { return tags.test(MtlTag::Bulk) || tags.test(MtlTag::Liquid)
-              || tags.test(MtlTag::Gas)  || tags.test(MtlTag::Float); }
-}
-
-#endif // MOOX_MATERIALDEFS_HPP
+// If more materials appear, change it to uint16_t
+using MaterialIndexType = uint8_t;

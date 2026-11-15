@@ -80,7 +80,8 @@ auto _to_u8_span(std::span<const T> span)
 
 
 
-std::string _write_main_header(WriteSaveContainer &container, const GameMap &map)
+std::string _write_main_header(WriteSaveContainer &container, const GameMap &map,
+                               const MaterialRegistry &)
 {
     MainHeader main_hdr{
         .signature={},
@@ -111,7 +112,8 @@ std::string _write_main_header(WriteSaveContainer &container, const GameMap &map
     return "";
 }
 
-std::string _write_basic_layers(WriteSaveContainer &container, const GameMap &map)
+std::string _write_basic_layers(WriteSaveContainer &container, const GameMap &map,
+                                const MaterialRegistry &)
 {
     std::string_view current_layer;
     try
@@ -119,31 +121,31 @@ std::string _write_basic_layers(WriteSaveContainer &container, const GameMap &ma
         current_layer = "colors";
         container.store_file(
             ColorsSubfileName,
-            _to_u8_span(map.colors.span()), 
+            _to_u8_span(map.colors_span()), 
             SaveFileSemantics::ColorLayer
         );
         current_layer = "temperatures";
         container.store_file(
             TempsSubfileName, 
-            _to_u8_span(map.temps.span()), 
+            _to_u8_span(map.temps_span()), 
             SaveFileSemantics::DataLayer
         );
         current_layer = "heat capacities";
         container.store_file(
             HeatCapacitiesSubfileName, 
-            _to_u8_span(map.heat_capacities.span()), 
+            _to_u8_span(map.heat_capacities_span()), 
             SaveFileSemantics::DataLayer
         );
         current_layer = "thermal conductivities";
         container.store_file(
             ThermalConductivitiesSubfileName, 
-            _to_u8_span(map.thermal_conductivities.span()), 
+            _to_u8_span(map.thermal_conductivities_span()), 
             SaveFileSemantics::DataLayer
         );
         current_layer = "physical behaviors";
         container.store_file(
             PhysicalBehaviorsSubfileName, 
-            _to_u8_span(map.physical_behaviors.span()), 
+            _to_u8_span(map.physical_behaviors_span()), 
             SaveFileSemantics::DataLayer
         );
     }
@@ -159,24 +161,16 @@ std::string _write_basic_layers(WriteSaveContainer &container, const GameMap &ma
     return "";
 }
 
-std::string _write_tags_layer(WriteSaveContainer &container, const GameMap &map)
+std::string _write_tags_layer(WriteSaveContainer &container, const GameMap &map,
+                              const MaterialRegistry &)
 {
-    static_assert(MtlTag::N <= sizeof(uint64_t) * 8);
-
-    std::vector<uint8_t> vec;
-    vec.resize(map.flat_size() * sizeof(uint64_t));
-
-    auto *u64_data = reinterpret_cast<uint64_t *>(vec.data());
-    auto tags_span = map.tags.span();
-
-    for(size_t i{}; i < map.flat_size(); ++i)
-    {
-        u64_data[i] = tags_span[i].to_ullong();
-    }
+    auto result_u64 = std::make_unique_for_overwrite<uint64_t[]>(map.flat_size());
+    std::ranges::copy(map.tags_span(), result_u64.get());
+    auto result_u8 = _to_u8_span(result_u64.get(), map.flat_size());
 
     try
     {
-        container.store_file(TagsSubfileName, vec, SaveFileSemantics::DataLayer);
+        container.store_file(TagsSubfileName, result_u8, SaveFileSemantics::DataLayer);
     }
     catch(const std::exception &e)
     {
@@ -190,68 +184,37 @@ std::string _write_tags_layer(WriteSaveContainer &container, const GameMap &map)
     return "";
 }
 
-std::string _write_material_ctls_layer(WriteSaveContainer &container, const GameMap &map, 
-                                       const MaterialRegistry &registry)
+std::string _write_material_indices_layer(WriteSaveContainer &container, const GameMap &map,
+                                          const MaterialRegistry &)
 {
-    auto ctls_span = map.material_ctls.span();
-    std::vector<MaterialController *> sorted_unique_ctls(map.flat_size());
-    std::memcpy(sorted_unique_ctls.data(), ctls_span.data(), ctls_span.size_bytes());
+    auto result_u32 = std::make_unique_for_overwrite<uint32_t[]>(map.flat_size());
+    std::ranges::copy(map.material_indices_span(), result_u32.get());
+    auto result_u8 = _to_u8_span(result_u32.get(), map.flat_size());
 
-    // Sort and pick unique controller ptrs for faster search
-    std::ranges::sort(sorted_unique_ctls.begin(), sorted_unique_ctls.end());
-    auto non_unique_range = std::ranges::unique(sorted_unique_ctls);
-    sorted_unique_ctls.erase(non_unique_range.begin(), sorted_unique_ctls.end());
-    sorted_unique_ctls.shrink_to_fit();
-
-    assert(sorted_unique_ctls.size() <= std::numeric_limits<uint32_t>::max());
-
-    // Write a file with controllers indices
+    try 
     {
-        std::vector<uint8_t> indices_vec(sizeof(uint32_t) * map.flat_size());
-        auto *indices_u32 = reinterpret_cast<uint32_t *>(indices_vec.data());
-
-        MaterialController *previous_ctl = 0;
-        size_t previous_idx = 0;
-
-        for(size_t i{}; i < ctls_span.size(); ++i)
-        {
-            if(previous_ctl != ctls_span[i])
-            {
-                previous_ctl = ctls_span[i];
-                previous_idx = std::ranges::lower_bound(sorted_unique_ctls, previous_ctl) 
-                             - sorted_unique_ctls.begin();
-            }
-            indices_u32[i] = previous_idx;
-        }
-
-        try 
-        {
-            container.store_file(
-                MaterialIndicesSubfileName, 
-                indices_vec, 
-                SaveFileSemantics::DataLayer
-            );
-        } 
-        catch (const std::exception &e)
-        {
-            return std::format(
-                "Failed to write material controllers indices layer to save container"
-                "\n\nWriteSaveContainer::store_file thrown an exception."
-                "\nwhat(): {}",
-                e.what()
-            );
-        }
+        container.store_file(MaterialIndicesSubfileName, result_u8, SaveFileSemantics::DataLayer);
+    } 
+    catch (const std::exception &e)
+    {
+        return std::format(
+            "Failed to write material indices layer to save container"
+            "\n\nWriteSaveContainer::store_file thrown an exception."
+            "\nwhat(): {}",
+            e.what()
+        );
     }
 
-    // Write a file with material controllers names
+    return {};
+}
+
+std::string _write_material_names_layer(WriteSaveContainer &container, const GameMap &,
+                                        const MaterialRegistry &registry)
+{
     std::vector<uint8_t> names_vec;
-    for(auto &ctl : sorted_unique_ctls)
+    for(const auto &[name, ctl] : registry.get_materials_user_order())
     {
-        auto name_opt = registry.get_name_of_controller(ctl);
-        for(char c : name_opt.value())
-        {
-            names_vec.push_back(c);
-        }
+        names_vec.insert(names_vec.end(), name.begin(), name.end());
         names_vec.push_back('\0');
     }
     names_vec.push_back('\0');
@@ -259,11 +222,11 @@ std::string _write_material_ctls_layer(WriteSaveContainer &container, const Game
     try 
     {
         container.store_file(
-            MaterialNamesSubfileName, 
-            names_vec, 
+            MaterialNamesSubfileName,
+            names_vec,
             SaveFileSemantics::DataLayer
         );
-    } 
+    }
     catch (const std::exception &e)
     {
         return std::format(
@@ -277,7 +240,8 @@ std::string _write_material_ctls_layer(WriteSaveContainer &container, const Game
     return {};
 }
 
-std::string _write_arbitrary_data_layer(WriteSaveContainer &container, const GameMap &map)
+std::string _write_arbitrary_data_layer(WriteSaveContainer &container, const GameMap &map,
+                                        const MaterialRegistry &registry)
 {
     uint32_t no_data_dots_count{};
     std::vector<uint8_t> file_data;
@@ -286,9 +250,9 @@ std::string _write_arbitrary_data_layer(WriteSaveContainer &container, const Gam
     {
         for(size_t x{}; x < map.width(); ++x)
         {
-            auto *ctl = map.material_ctls(x, y);
+            auto &ctl = map.material_ctls(x, y, registry);
 
-            auto [dot_data_vec, dot_data_version] = ctl->serialize(map, x, y);
+            auto [dot_data_vec, dot_data_version] = ctl.serialize(map, x, y);
             if(dot_data_vec.empty())
             {
                 ++no_data_dots_count;
@@ -319,8 +283,8 @@ std::string _write_arbitrary_data_layer(WriteSaveContainer &container, const Gam
     try 
     {
         container.store_file(
-            ArbitraryDataSubfileName, 
-            file_data, 
+            ArbitraryDataSubfileName,
+            file_data,
             SaveFileSemantics::DataLayer
         );
     } 
@@ -337,25 +301,22 @@ std::string _write_arbitrary_data_layer(WriteSaveContainer &container, const Gam
     return {};
 }
 
-std::expected<void, std::string> saving::serialize(WriteSaveContainer &container, 
-                                                   const GameMap &map, 
+std::expected<void, std::string> saving::serialize(WriteSaveContainer &container,
+                                                   const GameMap &map,
                                                    const MaterialRegistry &registry)
 {
-    if(auto str = _write_main_header(container, map); !str.empty())
-        return std::unexpected(std::move(str));
-
-    if(auto str = _write_basic_layers(container, map); !str.empty())
-        return std::unexpected(std::move(str));
-
-    if(auto str = _write_tags_layer(container, map); !str.empty())
-        return std::unexpected(std::move(str));
-
-    if(auto str = _write_material_ctls_layer(container, map, registry); !str.empty())
-        return std::unexpected(std::move(str));
-
-    if(auto str = _write_arbitrary_data_layer(container, map); !str.empty())
-        return std::unexpected(std::move(str));
-
+    for(auto fn : {_write_main_header,
+                   _write_basic_layers,
+                   _write_tags_layer,
+                   _write_material_indices_layer,
+                   _write_material_names_layer,
+                   _write_arbitrary_data_layer})
+    {
+        if(auto str = fn(container, map, registry); !str.empty())
+        {
+            return std::unexpected(std::move(str));
+        }
+    }
     return {};
 }
 
@@ -380,16 +341,16 @@ std::string _read_basic_layers(const ReadSaveContainer &container, GameMap &map)
 {
     std::initializer_list layers{
         std::make_tuple(ColorsSubfileName, "colors", sizeof(uint32_t), 
-                        static_cast<void *>(map.colors.span().data())),
+                        static_cast<void *>(map.colors_span().data())),
         std::make_tuple(TempsSubfileName, "temperatures", sizeof(float), 
-                        static_cast<void *>(map.temps.span().data())),
+                        static_cast<void *>(map.temps_span().data())),
         std::make_tuple(HeatCapacitiesSubfileName, "heat capacities", sizeof(float),
-                        static_cast<void *>(map.heat_capacities.span().data())),
+                        static_cast<void *>(map.heat_capacities_span().data())),
         std::make_tuple(ThermalConductivitiesSubfileName, "thermal conductivities", sizeof(float), 
-                        static_cast<void *>(map.thermal_conductivities.span().data())),
+                        static_cast<void *>(map.thermal_conductivities_span().data())),
         std::make_tuple(PhysicalBehaviorsSubfileName, "physical behaviors", 
                         sizeof(PhysicalBehaviorsSubfileName),
-                        static_cast<void *>(map.physical_behaviors.span().data())),
+                        static_cast<void *>(map.physical_behaviors_span().data())),
     };
 
     for(auto &[subfile_name, visible_name, elem_size, dst] : layers)
@@ -415,14 +376,16 @@ std::string _read_tags_layer(const ReadSaveContainer &container, GameMap &map)
 
     auto &[vec, _] = *file_opt;
     if(vec.size() != map.flat_size() * sizeof(uint64_t))
-        return "Subfile of tags layer is wrong size";
+        return "Subfile of tags layer is of wrong size";
 
-    const auto *u64_data = reinterpret_cast<const uint64_t *>(vec.data());
-    auto tags_span = map.tags.span();
-
-    for(size_t i{}; i < map.flat_size(); ++i)
+    for(size_t i{}; i < map.flat_size(); i += sizeof(uint64_t))
     {
-        tags_span[i] = MaterialTags(u64_data[i]);
+        std::array<uint8_t, 8> bytes{vec[i],   vec[i+1], vec[i+2], vec[i+3],
+                                     vec[i+4], vec[i+5], vec[i+6], vec[i+7]};
+        auto value = std::bit_cast<uint64_t>(bytes);
+        // TODO: should we show a warning or an error if there're unknown flags?
+        // if(0 != (value & ~uint64_t(MtlTag::EveryTag)))
+        map.tags_span()[i] = value;
     }
     return {};
 }
@@ -435,7 +398,7 @@ std::string _read_material_ctls_layer(const ReadSaveContainer &container, GameMa
         return "Container subfile of material names not found";
 
     const auto &read_names_vec = names_file_opt->first;
-    std::vector<MaterialController *> ctls_vec;
+    std::vector<MaterialIndexType> our_indices_vec;
 
     // Get material controllers indices from names subfile
     {
@@ -445,7 +408,7 @@ std::string _read_material_ctls_layer(const ReadSaveContainer &container, GameMa
             auto nul_it = std::find(it, read_names_vec.end(), '\0');
             if(nul_it == read_names_vec.end())
                 break;
-            
+
             std::string_view name(
                 reinterpret_cast<const char *>(&*it), 
                 static_cast<size_t>(nul_it - it)
@@ -455,16 +418,19 @@ std::string _read_material_ctls_layer(const ReadSaveContainer &container, GameMa
             if(name.empty())
                 continue;
 
-            auto *ctl_ptr = registry.find_controller_by_name(name);
-            if(ctl_ptr == nullptr)
+            try
+            {
+                our_indices_vec.push_back(registry.user_order_index_by_name(name));
+            }
+            catch(const std::logic_error &)
+            {
                 return std::format(
                     "Material with name {} not found",
                     "\n\nMaterial with this name is used in the save,"
                     " but it's not present in the registry.",
                     name
                 );
-
-            ctls_vec.push_back(ctl_ptr);
+            }
         }
     }
 
@@ -477,18 +443,17 @@ std::string _read_material_ctls_layer(const ReadSaveContainer &container, GameMa
         return "Subfile of tags layer is wrong size";
 
     const auto *u32_indices = reinterpret_cast<const uint32_t *>(vec.data());
-    auto ctls_span = map.material_ctls.span();
 
     for(size_t i{}; i < map.flat_size(); ++i)
     {
         uint32_t idx = u32_indices[i];
-        if(idx >= ctls_vec.size())
+        if(idx >= our_indices_vec.size())
             return std::format(
                 "Material index {} went out of bounds (only {} materials in save)",
                 idx, vec.size()
             );
-        
-        ctls_span[i] = ctls_vec[idx];
+
+        map.material_indices_span()[i] = our_indices_vec[idx];
     }
     return {};
 }
@@ -520,7 +485,7 @@ std::string _read_arbitrary_data_layer(const ReadSaveContainer &container, GameM
 
         const auto *data_ptr_u8 = reinterpret_cast<const uint8_t *>(hdr + 1);
 
-        auto *ctl = reinterpret_cast<MaterialController *>(map.material_ctls.span()[map_idx]);
+        const auto &[name, ctl] = registry.get_materials_user_order()[map.material_indices_span()[map_idx]];
 
         SemanticVersion ver{
             .major=hdr->version.major,
@@ -567,7 +532,7 @@ std::string _read_arbitrary_data_layer(const ReadSaveContainer &container, GameM
         if(!err_msg.empty())
             return std::format(
                 "{} material refused to deserialize data\n\n{}",
-                registry.get_name_of_controller(ctl).value(), err_msg
+                name, err_msg
             );
 
         block_begin_it += sizeof(ArbitraryDataHeader) + hdr->data_size;
@@ -610,27 +575,20 @@ std::expected<GameMap, std::string> saving::deserialize(const ReadSaveContainer 
             CurrentGameVersion.patch,
             (char []){(char)CurrentGameVersion.revision, 0}
         ));
-    
-    GameMap map(main_hdr.map_width, main_hdr.map_height);
-    auto *space = registry.find_controller_by_name("Space");
-    if(space == nullptr)
-        throw std::runtime_error("saving::deserialize: Space is not registered in registry");
 
-    for(size_t y{}; y < map.height(); ++y)
-        for(size_t x{}; x < map.width(); ++x)
-            space->init_point(map, x, y);
-    
+    GameMap map(main_hdr.map_width, main_hdr.map_height, drawing::make_controller_init_point_factory(map, registry.controller_by_name("Space")));
+
     if(auto str = _read_basic_layers(container, map); !str.empty())
         return std::unexpected(std::move(str));
-    
+
     if(auto str = _read_tags_layer(container, map); !str.empty())
         return std::unexpected(std::move(str));
-    
+
     if(auto str = _read_material_ctls_layer(container, map, registry); !str.empty())
         return std::unexpected(std::move(str));
-    
+
     if(auto str = _read_arbitrary_data_layer(container, map, registry); !str.empty())
         return std::unexpected(std::move(str));
 
-    return map;
+    return map; 
 }

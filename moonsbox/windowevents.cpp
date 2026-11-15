@@ -55,9 +55,9 @@ bool SimulationEventHandler::process_event(const SDL_Event &e)
     }
     else if(e.key.key == SDLK_F6)
     {
-        MaterialController *space = m_registry.find_controller_by_name("Space");
-        assert(space);
-        drawing::fill(m_map, drawing::make_controller_init_point_factory(m_map, *space));
+        drawing::fill(m_map, drawing::make_controller_init_point_factory(
+            m_map, m_registry.controller_by_name("Space")
+        ));
     }
     else if(e.key.key == SDLK_SPACE)
     {
@@ -122,7 +122,7 @@ bool DrawingEventHandler::process_event(const SDL_Event &e)
         else
             drawing::rect(m_map, area, material_factory());
 
-        m_drawing_material.get().play_place_sound(m_map, mouse_map_pos[0], mouse_map_pos[1]);
+        m_drawing_material.get().play_place_sound();
 
         m_previous_pos = mouse_map_pos;
         m_is_holded = true;
@@ -143,7 +143,7 @@ bool DrawingEventHandler::process_event(const SDL_Event &e)
             DrawingIsCircular ? drawing::LineEnds::Round : drawing::LineEnds::Square
         );
 
-        m_drawing_material.get().play_place_sound(m_map, mouse_map_pos[0], mouse_map_pos[1]);
+        m_drawing_material.get().play_place_sound();
 
         m_previous_pos = mouse_map_pos;
         return false;
@@ -217,7 +217,7 @@ void DrawingEventHandler::update_drawing()
     else
         drawing::rect(m_map, area, material_factory());
 
-    m_drawing_material.get().play_place_sound(m_map, m_previous_pos[0], m_previous_pos[1]);
+    m_drawing_material.get().play_place_sound();
 }
 
 drawing::MaterialFactory DrawingEventHandler::material_factory()
@@ -349,11 +349,8 @@ bool MaterialPaletteEventHandler::process_event(const SDL_Event &e)
             m_drawing_material = [this] -> auto &
             {
                 if (m_material_stack.empty())
-                {
-                    auto *p_ctl = m_registry.find_controller_by_name("Space");
-                    assert(p_ctl);
-                    return *p_ctl;
-                }
+                    return m_registry.controller_by_name("Space");
+
                 auto ctl_refwr = m_material_stack.back();
                 m_material_stack.pop_back();
                 return ctl_refwr.get();

@@ -12,7 +12,7 @@ void drawing::swap(GameMap &map, size_t ax, size_t ay, size_t bx, size_t by)
     std::swap(map.tags(ax, ay),                     map.tags(bx, by));
     std::swap(map.physical_behaviors(ax, ay),       map.physical_behaviors(bx, by));
     std::swap(map.auxs(ax, ay),                     map.auxs(bx, by));
-    std::swap(map.material_ctls(ax, ay),            map.material_ctls(bx, by));
+    std::swap(map.material_indices(ax, ay),         map.material_indices(bx, by));
 }
 
 void drawing::copy(GameMap &map, size_t src_x, size_t src_y, size_t dst_x, size_t dst_y)
@@ -24,7 +24,7 @@ void drawing::copy(GameMap &map, size_t src_x, size_t src_y, size_t dst_x, size_
     map.tags(dst_x, dst_y)                      = map.tags(src_x, src_y);
     map.physical_behaviors(dst_x, dst_y)        = map.physical_behaviors(src_x, src_y);
     map.auxs(dst_x, dst_y)                      = map.auxs(src_x, src_y);
-    map.material_ctls(dst_x, dst_y)             = map.material_ctls(src_x, src_y);
+    map.material_indices(dst_x, dst_y)          = map.material_indices(src_x, src_y);
 }
 
 void drawing::fill(GameMap &map, MaterialFactory &material_factory)
@@ -231,7 +231,7 @@ drawing::DotCopy drawing::DotCopy::clone(GameMap &map, size_t x, size_t y)
         .tags=map.tags(x, y),
         .physical_behavior=map.physical_behaviors(x, y),
         .aux=map.auxs(x, y),
-        .material_controller=*map.material_ctls(x, y),
+        .material_index=map.material_indices(x, y),
     };
 }
 
@@ -243,5 +243,5 @@ void drawing::DotCopy::restore(GameMap &map, size_t x, size_t y) const
     map.colors(x, y) = color;
     map.tags(x, y) = tags;
     map.physical_behaviors(x, y) = physical_behavior;
-    map.material_ctls(x, y) = &material_controller;
+    map.material_indices(x, y) = material_index;
 }

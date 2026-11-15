@@ -19,7 +19,7 @@ add_library(simulationengine
     # Core
     core/materialdefs.hpp
     core/materialcontroller.hpp
-    core/gamemap.hpp                        core/gamemap.cpp
+    core/gamemap.hpp
     core/materialregistry.hpp               core/materialregistry.cpp
     # Algorithms
     algorithms/drawing.hpp                  algorithms/drawing.cpp
@@ -31,29 +31,28 @@ add_library(simulationengine
     serialization/savecontainer.hpp
     serialization/saving.hpp                serialization/saving.cpp
     # Materials
-    materials/common.hpp
     materials/allmaterials.hpp
-    materials/absorbent.hpp
-    materials/acid.hpp
-    materials/aerogel.hpp
-    materials/blackhole.hpp
-    materials/dryice.hpp
-    materials/fire.hpp
-    materials/ice.hpp
-    materials/lava.hpp
-    materials/minus100k.hpp
-    materials/plus100k.hpp
-    materials/propane.hpp
-    materials/pureglass.hpp
-    materials/sand.hpp
-    materials/space.hpp
-    materials/steam.hpp
-    materials/tap.hpp
-    materials/unbreakablewall.hpp
-    materials/nuclearsystem.hpp
-    materials/water.hpp
-    materials/dynamite.hpp
-    materials/langtonant.hpp
+    materials/absorbent.cpp
+    materials/acid.cpp
+    materials/aerogel.cpp
+    materials/blackhole.cpp
+    materials/dryice.cpp
+    materials/fire.cpp
+    materials/ice.cpp
+    materials/lava.cpp
+    materials/minus100k.cpp
+    materials/plus100k.cpp
+    materials/propane.cpp
+    materials/pureglass.cpp
+    materials/sand.cpp
+    materials/space.cpp
+    materials/steam.cpp
+    materials/tap.cpp
+    materials/unbreakablewall.cpp
+    materials/nuclearsystem.cpp
+    materials/water.cpp
+    materials/dynamite.cpp
+    materials/langtonant.cpp
 )
 target_include_directories(simulationengine PUBLIC ..)
 
@@ -89,7 +88,7 @@ endif()
 
 if(SIMULATIONENGINE_BUILD_PYTHON_BINDINGS)
     set_target_properties(simulationengine PROPERTIES POSITION_INDEPENDENT_CODE ON)
-    
+
     find_package(Python 3.10 COMPONENTS Interpreter Development REQUIRED)
     set(PYBIND11_FINDPYTHON ON)
     find_package(pybind11 REQUIRED)

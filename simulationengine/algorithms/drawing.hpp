@@ -41,8 +41,8 @@ namespace drawing
         uint32_t color{};
         MaterialTags tags{};
         MaterialPhysicalBehavior physical_behavior{};
-        std::any aux;
-        MaterialController &material_controller;
+        std::any aux{};
+        MaterialIndexType material_index{};
 
         static DotCopy clone(GameMap &map, size_t x, size_t y);
         void restore(GameMap &map, size_t x, size_t y) const;
@@ -50,22 +50,22 @@ namespace drawing
 
     // rvalue overloads since you can't pass a prvalue as lvalue non-const reference
 
-    inline void fill(GameMap &map, MaterialFactory &&material_factory) 
+    inline void fill(GameMap &map, MaterialFactory &&material_factory)
     {
-        fill(map, material_factory); 
+        fill(map, material_factory);
     }
-    inline void rect(GameMap &map, Rect area, MaterialFactory &&material_factory) 
+    inline void rect(GameMap &map, Rect area, MaterialFactory &&material_factory)
     {
-        rect(map, area, material_factory); 
+        rect(map, area, material_factory);
     }
-    inline void ellipse(GameMap &map, Rect area, MaterialFactory &&material_factory) 
+    inline void ellipse(GameMap &map, Rect area, MaterialFactory &&material_factory)
     {
-        ellipse(map, area, material_factory); 
+        ellipse(map, area, material_factory);
     }
-    inline void line(GameMap &map, SignedPoint begin, SignedPoint end, int width, 
-                     MaterialFactory &&material_factory, LineEnds ends) 
+    inline void line(GameMap &map, SignedPoint begin, SignedPoint end, int width,
+                     MaterialFactory &&material_factory, LineEnds ends)
     {
-        line(map, begin, end, width, material_factory, ends); 
+        line(map, begin, end, width, material_factory, ends);
     }
 }
 

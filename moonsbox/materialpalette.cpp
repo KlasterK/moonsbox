@@ -1,5 +1,6 @@
 #include "materialpalette.hpp"
 #include <cmath>
+#include <format>
 #include <simulationengine/core/materialregistry.hpp>
 #include <concepts>
 #include <iterator>
@@ -163,14 +164,14 @@ MaterialPalette::MaterialPalette(SDL_Renderer *nonown_sdl_renderer,
     , m_rnd(nonown_sdl_renderer)
 {
     TTF_SetFontWrapAlignment(nonown_font, TTF_HORIZONTAL_ALIGN_CENTER);
-    m_slot_texs.reserve(std::distance(registry.begin(), registry.end()));
-    for(const auto &pair : registry)
+    m_slot_texs.reserve(registry.get_materials_user_order().size());
+    for(const auto &[name, ctl] : registry.get_materials_user_order())
     {
         std::unique_ptr<SDL_Surface, void (&)(SDL_Surface *)> label_surf{
             TTF_RenderText_Blended_Wrapped(
                 nonown_font,
-                pair.first.data(),
-                pair.first.size(),
+                name.data(),
+                name.size(),
                 FgColor,
                 IconWidth
             ),
@@ -186,7 +187,7 @@ MaterialPalette::MaterialPalette(SDL_Renderer *nonown_sdl_renderer,
         if(!merged_surf)
             throw std::runtime_error("MaterialPalette::MaterialPalette: SDL_CreateSurface returned nullptr");
 
-        std::string icon_path = "assets/materials/" + pair.first;
+        auto icon_path = std::format("assets/materials/{}", name);
         std::unique_ptr<SDL_Surface, void (&)(SDL_Surface *)> icon_surf{
             SDL_LoadSurface(icon_path.c_str()),
             SDL_DestroySurface
@@ -223,7 +224,7 @@ MaterialPalette::MaterialPalette(SDL_Renderer *nonown_sdl_renderer,
 
 MaterialController &MaterialPalette::get_selected_material() const
 {
-    return *std::next(m_registry.begin(), m_selection_idx)->second;
+    return *m_registry.get_materials_user_order()[m_selection_idx].second;
 }
 
 size_t MaterialPalette::get_current_selection_idx() const
@@ -233,8 +234,7 @@ size_t MaterialPalette::get_current_selection_idx() const
 
 void MaterialPalette::set_current_selection_idx(size_t idx)
 {
-    size_t nitems = std::distance(m_registry.begin(), m_registry.end());
-    if(idx >= nitems)
+    if(idx >= m_registry.get_materials_user_order().size())
         throw std::logic_error("MaterialPalette::set_current_selection: index out of bounds");
 
     m_selection_idx = idx;
@@ -252,7 +252,7 @@ bool MaterialPalette::move_selection(int columns_right, int rows_down)
         return false;
 
     int new_idx = m_selection_idx + columns_right + rows_down * columns_count;
-    if(new_idx < 0 || new_idx >= std::distance(m_registry.begin(), m_registry.end()))
+    if(new_idx < 0 || size_t(new_idx) >= m_registry.get_materials_user_order().size())
         return false;
 
     m_selection_idx = new_idx;
@@ -261,10 +261,10 @@ bool MaterialPalette::move_selection(int columns_right, int rows_down)
 
 std::optional<size_t> MaterialPalette::find_material_idx(MaterialController &ctl) const
 {
-    for(auto it = m_registry.begin(); it != m_registry.end(); ++it)
+    for(size_t i{}; i < m_registry.get_materials_user_order().size(); ++i)
     {
-        if(it->second == &ctl)
-            return std::distance(m_registry.begin(), it);
+        if(m_registry.get_materials_user_order()[i].second == &ctl)
+            return i;
     }
     return std::nullopt;
 }

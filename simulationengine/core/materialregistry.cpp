@@ -1,45 +1,79 @@
+#include <algorithm>
 #include <simulationengine/core/materialregistry.hpp>
 #include <simulationengine/core/materialcontroller.hpp>
+#include <format>
 
-bool MaterialRegistry::register_controller(MaterialController &controller, std::string_view name)
+void MaterialRegistry::register_controllers(std::span<const MaterialKeyValue> ctls)
 {
-    for(auto &[reg_name, reg_ctl] : m_materials_table)
+    const size_t previous_table_size = m_material_table_user_order.size();
+    m_material_table_user_order.insert(
+        m_material_table_user_order.begin(),
+        ctls.begin(),
+        ctls.end()
+    );
+    m_material_table_sorted.insert(
+        m_material_table_sorted.begin(),
+        ctls.begin(),
+        ctls.end()
+    );
+    std::ranges::sort(m_material_table_sorted);
+
+    for(size_t i{previous_table_size}; i < m_material_table_user_order.size(); ++i)
     {
-        if(name == reg_name || &controller == reg_ctl)
-            return false;
+        m_material_table_user_order[i].second->on_register(*this, i);
     }
-    m_materials_table.emplace_back(name, &controller);
-    controller.on_register(*this);
-    return true;
 }
 
-MaterialController *MaterialRegistry::find_controller_by_name(std::string_view name) const
+void MaterialRegistry::notify_registration_finished()
 {
-    for(auto &[reg_name, reg_ctl] : m_materials_table)
-    {
-        if(name == reg_name)
-            return reg_ctl;
-    }
-    return nullptr;
+    for(size_t i{}; i < m_material_table_user_order.size(); ++i)
+        m_material_table_user_order[i].second->on_register_finish(*this, i);
 }
 
-std::optional<std::string_view> 
-    MaterialRegistry::get_name_of_controller(const MaterialController *ctl) const
+MaterialController &MaterialRegistry::controller_by_name(std::string_view name) const
 {
-    for(auto &[reg_name, reg_ctl] : m_materials_table)
-    {
-        if(ctl == reg_ctl)
-            return reg_name;
-    }
-    return std::nullopt;
+    auto it = std::ranges::lower_bound(
+        m_material_table_sorted,
+        name,
+        {},
+        &MaterialKeyValue::first
+    );
+    if(it == m_material_table_sorted.end())
+        throw std::logic_error(std::format("MaterialRegistry::with_name: no material registered with name {}", name));
+    return *it->second;
 }
 
-bool MaterialRegistry::is_controller_registered(const MaterialController &ctl) const
+MaterialIndexType MaterialRegistry::user_order_index_by_name(std::string_view name) const
 {
-    for(auto &[reg_name, reg_ctl] : m_materials_table)
-    {
-        if(&ctl == reg_ctl)
-            return false;
-    }
-    return true;
+    auto it = std::ranges::find(
+        m_material_table_user_order,
+        name,
+        &MaterialKeyValue::first
+    );
+    if(it == m_material_table_user_order.end())
+        throw std::logic_error(std::format("MaterialRegistry::with_name: no material registered with name {}", name));
+    return it - m_material_table_user_order.begin();
+}
+
+std::span<const MaterialRegistry::MaterialKeyValue>
+MaterialRegistry::get_materials_user_order() const
+{
+    return m_material_table_user_order;
+}
+
+std::span<const MaterialRegistry::MaterialKeyValue>
+MaterialRegistry::get_materials_sorted() const
+{
+    return m_material_table_sorted;
+}
+
+const MaterialRegistry::PlaySoundCallback &
+MaterialRegistry::get_play_sound_callback() const
+{
+    return m_play_sound_cb;
+}
+
+void MaterialRegistry::set_play_sound_callback(PlaySoundCallback &&cb)
+{
+    m_play_sound_cb = std::move(cb);
 }

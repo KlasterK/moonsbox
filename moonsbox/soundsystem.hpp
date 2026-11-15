@@ -4,7 +4,7 @@
 #include <optional>
 #include <string_view>
 #include <type_traits>
-#include <simulationengine/core/materialcontroller.hpp>
+#include <simulationengine/core/materialregistry.hpp>
 
 namespace sfx
 {
@@ -14,7 +14,7 @@ namespace sfx
         std::optional<std::string_view> category = std::nullopt,
         bool do_override = false
     );
-    static_assert(std::is_convertible_v<decltype(play_sound), MaterialController::PlaySoundCallback>);
+    static_assert(std::is_convertible_v<decltype(play_sound), MaterialRegistry::PlaySoundCallback>);
 }
 
 #endif // MOOX_SOUNDSYSTEM_HPP
